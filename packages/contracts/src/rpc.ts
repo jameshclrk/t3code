@@ -44,6 +44,9 @@ import {
   OrchestrationGetSnapshotError,
   OrchestrationGetTurnDiffError,
   OrchestrationGetTurnDiffInput,
+  InteractiveArtifactBridgeCallInput,
+  InteractiveArtifactProcessStreamInput,
+  InteractiveArtifactRegisterInput,
   OrchestrationReplayEventsError,
   OrchestrationReplayEventsInput,
   OrchestrationRpcSchemas,
@@ -447,6 +450,34 @@ export const WsOrchestrationSubscribeThreadRpc = Rpc.make(
   },
 );
 
+export const WsInteractiveArtifactRegisterRpc = Rpc.make(
+  ORCHESTRATION_WS_METHODS.interactiveArtifactRegister,
+  {
+    payload: InteractiveArtifactRegisterInput,
+    success: OrchestrationRpcSchemas.interactiveArtifactRegister.output,
+    error: OrchestrationDispatchCommandError,
+  },
+);
+
+export const WsInteractiveArtifactCallRpc = Rpc.make(
+  ORCHESTRATION_WS_METHODS.interactiveArtifactCall,
+  {
+    payload: InteractiveArtifactBridgeCallInput,
+    success: OrchestrationRpcSchemas.interactiveArtifactCall.output,
+    error: OrchestrationDispatchCommandError,
+  },
+);
+
+export const WsInteractiveArtifactProcessStreamRpc = Rpc.make(
+  ORCHESTRATION_WS_METHODS.interactiveArtifactProcessStream,
+  {
+    payload: InteractiveArtifactProcessStreamInput,
+    success: OrchestrationRpcSchemas.interactiveArtifactProcessStream.output,
+    error: OrchestrationDispatchCommandError,
+    stream: true,
+  },
+);
+
 export const WsSubscribeTerminalEventsRpc = Rpc.make(WS_METHODS.subscribeTerminalEvents, {
   payload: Schema.Struct({}),
   success: TerminalEvent,
@@ -521,4 +552,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsOrchestrationGetArchivedShellSnapshotRpc,
   WsOrchestrationSubscribeShellRpc,
   WsOrchestrationSubscribeThreadRpc,
+  WsInteractiveArtifactRegisterRpc,
+  WsInteractiveArtifactCallRpc,
+  WsInteractiveArtifactProcessStreamRpc,
 );

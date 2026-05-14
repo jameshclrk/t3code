@@ -27,6 +27,7 @@ import { BrowserTraceCollector } from "./observability/Services/BrowserTraceColl
 import { ProjectFaviconResolver } from "./project/Services/ProjectFaviconResolver.ts";
 import { ServerAuth } from "./auth/Services/ServerAuth.ts";
 import { respondToAuthError } from "./auth/http.ts";
+import { readInteractiveArtifactBridgeRuntimeForRoutes } from "./interactiveArtifacts/InteractiveArtifactBridgeRuntime.ts";
 import { ServerEnvironment } from "./environment/Services/ServerEnvironment.ts";
 import {
   browserApiCorsAllowedHeaders,
@@ -182,6 +183,39 @@ export const attachmentsRouteLayer = HttpRouter.add(
       status: 200,
       headers: {
         "Cache-Control": "public, max-age=31536000, immutable",
+      },
+    }).pipe(
+      Effect.catch(() =>
+        Effect.succeed(HttpServerResponse.text("Internal Server Error", { status: 500 })),
+      ),
+    );
+  }).pipe(Effect.catchTag("AuthError", respondToAuthError)),
+);
+
+export const interactiveArtifactFileRouteLayer = HttpRouter.add(
+  "GET",
+  "/api/interactive-artifacts/file/*",
+  Effect.gen(function* () {
+    yield* requireAuthenticatedRequest;
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const url = HttpServerRequest.toURL(request);
+    if (Option.isNone(url)) {
+      return HttpServerResponse.text("Bad Request", { status: 400 });
+    }
+
+    const token = decodeURIComponent(url.value.pathname.split("/").at(-1) ?? "");
+    const runtime = readInteractiveArtifactBridgeRuntimeForRoutes();
+    const filePath = runtime
+      ? yield* Effect.promise(() => runtime.resolveFileUrlToken(token))
+      : null;
+    if (!filePath) {
+      return HttpServerResponse.text("Not Found", { status: 404 });
+    }
+
+    return yield* HttpServerResponse.file(filePath, {
+      status: 200,
+      headers: {
+        "Cache-Control": "private, max-age=60",
       },
     }).pipe(
       Effect.catch(() =>

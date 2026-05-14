@@ -37,6 +37,11 @@ import {
 import { Button } from "../ui/button";
 import { buildExpandedImagePreview, ExpandedImagePreview } from "./ExpandedImagePreview";
 import { ProposedPlanCard } from "./ProposedPlanCard";
+import {
+  InteractiveArtifactFrame,
+  parseInteractiveArtifactBlocks,
+  stripInteractiveArtifactBlocks,
+} from "./InteractiveArtifactFrame";
 import { ChangedFilesTree } from "./ChangedFilesTree";
 import { DiffStatLabel, hasNonZeroStat } from "./DiffStatLabel";
 import { MessageCopyButton } from "./MessageCopyButton";
@@ -409,6 +414,12 @@ function RevertUserMessageButton({ messageId }: { messageId: MessageId }) {
 function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);
   const messageText = row.message.text || (row.message.streaming ? "" : "(empty response)");
+  const interactiveArtifacts = useMemo(
+    () => parseInteractiveArtifactBlocks(row.message.text),
+    [row.message.text],
+  );
+  const markdownText =
+    interactiveArtifacts.length > 0 ? stripInteractiveArtifactBlocks(messageText) : messageText;
 
   return (
     <>
@@ -417,11 +428,21 @@ function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "mess
       )}
       <div className="min-w-0 px-1 py-0.5">
         <ChatMarkdown
-          text={messageText}
+          text={markdownText}
           cwd={ctx.markdownCwd}
           isStreaming={Boolean(row.message.streaming)}
           skills={ctx.skills}
         />
+        {!row.message.streaming &&
+          interactiveArtifacts.map((payload) => (
+            <InteractiveArtifactFrame
+              key={`${row.message.id}:interactive-artifact:${payload.key}`}
+              environmentId={ctx.activeThreadEnvironmentId}
+              routeThreadKey={ctx.routeThreadKey}
+              turnId={row.message.turnId}
+              payload={payload}
+            />
+          ))}
         <AssistantChangedFilesSection
           turnSummary={row.assistantTurnDiffSummary}
           routeThreadKey={ctx.routeThreadKey}

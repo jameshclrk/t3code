@@ -152,6 +152,15 @@ export interface WsRpcClient {
     >;
     readonly subscribeShell: RpcStreamMethod<typeof ORCHESTRATION_WS_METHODS.subscribeShell>;
     readonly subscribeThread: RpcInputStreamMethod<typeof ORCHESTRATION_WS_METHODS.subscribeThread>;
+    readonly interactiveArtifactRegister: RpcUnaryMethod<
+      typeof ORCHESTRATION_WS_METHODS.interactiveArtifactRegister
+    >;
+    readonly interactiveArtifactCall: RpcUnaryMethod<
+      typeof ORCHESTRATION_WS_METHODS.interactiveArtifactCall
+    >;
+    readonly interactiveArtifactProcessStream: RpcInputStreamMethod<
+      typeof ORCHESTRATION_WS_METHODS.interactiveArtifactProcessStream
+    >;
   };
 }
 
@@ -317,6 +326,20 @@ export function createWsRpcClient(transport: WsTransport): WsRpcClient {
           (client) => client[ORCHESTRATION_WS_METHODS.subscribeThread](input),
           listener,
           { ...options, tag: ORCHESTRATION_WS_METHODS.subscribeThread },
+        ),
+      interactiveArtifactRegister: (input) =>
+        transport.request((client) =>
+          client[ORCHESTRATION_WS_METHODS.interactiveArtifactRegister](input),
+        ),
+      interactiveArtifactCall: (input) =>
+        transport.request((client) =>
+          client[ORCHESTRATION_WS_METHODS.interactiveArtifactCall](input),
+        ),
+      interactiveArtifactProcessStream: (input, listener, options) =>
+        transport.subscribe(
+          (client) => client[ORCHESTRATION_WS_METHODS.interactiveArtifactProcessStream](input),
+          listener,
+          { ...options, tag: ORCHESTRATION_WS_METHODS.interactiveArtifactProcessStream },
         ),
     },
   };

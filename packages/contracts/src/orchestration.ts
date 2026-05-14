@@ -30,6 +30,9 @@ export const ORCHESTRATION_WS_METHODS = {
   getArchivedShellSnapshot: "orchestration.getArchivedShellSnapshot",
   subscribeShell: "orchestration.subscribeShell",
   subscribeThread: "orchestration.subscribeThread",
+  interactiveArtifactRegister: "orchestration.interactiveArtifact.register",
+  interactiveArtifactCall: "orchestration.interactiveArtifact.call",
+  interactiveArtifactProcessStream: "orchestration.interactiveArtifact.processStream",
 } as const;
 
 export const ProviderApprovalPolicy = Schema.Literals([
@@ -240,6 +243,68 @@ export const OrchestrationProposedPlan = Schema.Struct({
   updatedAt: IsoDateTime,
 });
 export type OrchestrationProposedPlan = typeof OrchestrationProposedPlan.Type;
+
+export const InteractiveArtifactId = TrimmedNonEmptyString;
+export type InteractiveArtifactId = typeof InteractiveArtifactId.Type;
+
+export const InteractiveArtifactStatus = Schema.Literals([
+  "draft",
+  "ready",
+  "running",
+  "completed",
+  "failed",
+  "cancelled",
+]);
+export type InteractiveArtifactStatus = typeof InteractiveArtifactStatus.Type;
+
+export const InteractiveArtifactPermissionKind = Schema.Literals([
+  "fs",
+  "process",
+  "state",
+  "artifact",
+]);
+export type InteractiveArtifactPermissionKind = typeof InteractiveArtifactPermissionKind.Type;
+
+export const InteractiveArtifactApproval = Schema.Literals([
+  "never",
+  "per-call",
+  "once-per-artifact",
+]);
+export type InteractiveArtifactApproval = typeof InteractiveArtifactApproval.Type;
+
+export const InteractiveArtifactPermission = Schema.Struct({
+  kind: InteractiveArtifactPermissionKind,
+  label: TrimmedNonEmptyString,
+  scope: Schema.Record(Schema.String, Schema.Unknown),
+  approval: InteractiveArtifactApproval,
+  limits: Schema.Record(Schema.String, Schema.Unknown),
+});
+export type InteractiveArtifactPermission = typeof InteractiveArtifactPermission.Type;
+
+export const InteractiveArtifactManifest = Schema.Struct({
+  schemaVersion: Schema.Literal(1),
+  title: TrimmedNonEmptyString,
+  entrypoint: TrimmedNonEmptyString,
+  permissions: Schema.Array(InteractiveArtifactPermission),
+  initialState: Schema.Unknown,
+});
+export type InteractiveArtifactManifest = typeof InteractiveArtifactManifest.Type;
+
+export const InteractiveArtifact = Schema.Struct({
+  id: InteractiveArtifactId,
+  threadId: ThreadId,
+  turnId: Schema.NullOr(TurnId),
+  title: TrimmedNonEmptyString,
+  status: InteractiveArtifactStatus,
+  entrypointPath: TrimmedNonEmptyString,
+  assetBasePath: TrimmedNonEmptyString,
+  manifest: InteractiveArtifactManifest,
+  state: Schema.Unknown,
+  lastError: Schema.NullOr(Schema.String),
+  createdAt: IsoDateTime,
+  updatedAt: IsoDateTime,
+});
+export type InteractiveArtifact = typeof InteractiveArtifact.Type;
 
 const SourceProposedPlanReference = Schema.Struct({
   threadId: ThreadId,
@@ -1206,6 +1271,70 @@ export type OrchestrationReplayEventsInput = typeof OrchestrationReplayEventsInp
 const OrchestrationReplayEventsResult = Schema.Array(OrchestrationEvent);
 export type OrchestrationReplayEventsResult = typeof OrchestrationReplayEventsResult.Type;
 
+const InteractiveArtifactFiles = Schema.Record(TrimmedNonEmptyString, Schema.String);
+export type InteractiveArtifactFiles = typeof InteractiveArtifactFiles.Type;
+
+export const InteractiveArtifactRegisterInput = Schema.Struct({
+  threadId: ThreadId,
+  turnId: Schema.NullOr(TurnId),
+  title: TrimmedNonEmptyString,
+  files: InteractiveArtifactFiles,
+});
+export type InteractiveArtifactRegisterInput = typeof InteractiveArtifactRegisterInput.Type;
+
+export const InteractiveArtifactRegisterResult = Schema.Struct({
+  artifact: InteractiveArtifact,
+  html: Schema.String,
+});
+export type InteractiveArtifactRegisterResult = typeof InteractiveArtifactRegisterResult.Type;
+
+export const InteractiveArtifactBridgeMethod = Schema.Literals([
+  "fs.list",
+  "fs.stat",
+  "fs.readText",
+  "fs.writeText",
+  "fs.url",
+  "process.run",
+  "process.cancel",
+  "state.get",
+  "state.set",
+  "state.patch",
+  "artifact.log",
+  "artifact.complete",
+  "artifact.fail",
+  "artifact.setHeight",
+]);
+export type InteractiveArtifactBridgeMethod = typeof InteractiveArtifactBridgeMethod.Type;
+
+export const InteractiveArtifactBridgeCallInput = Schema.Struct({
+  artifactId: InteractiveArtifactId,
+  method: InteractiveArtifactBridgeMethod,
+  input: Schema.Unknown,
+});
+export type InteractiveArtifactBridgeCallInput = typeof InteractiveArtifactBridgeCallInput.Type;
+
+export const InteractiveArtifactBridgeCallResult = Schema.Struct({
+  result: Schema.Unknown,
+});
+export type InteractiveArtifactBridgeCallResult = typeof InteractiveArtifactBridgeCallResult.Type;
+
+export const InteractiveArtifactProcessStreamInput = Schema.Struct({
+  artifactId: InteractiveArtifactId,
+  input: Schema.Unknown,
+});
+export type InteractiveArtifactProcessStreamInput =
+  typeof InteractiveArtifactProcessStreamInput.Type;
+
+export const InteractiveArtifactProcessStreamEvent = Schema.Struct({
+  kind: Schema.Literals(["stdout", "stderr", "exit"]),
+  runId: TrimmedNonEmptyString,
+  data: Schema.optional(Schema.String),
+  exitCode: Schema.optional(Schema.NullOr(Schema.Number)),
+  signal: Schema.optional(Schema.NullOr(Schema.String)),
+});
+export type InteractiveArtifactProcessStreamEvent =
+  typeof InteractiveArtifactProcessStreamEvent.Type;
+
 export const OrchestrationRpcSchemas = {
   dispatchCommand: {
     input: ClientOrchestrationCommand,
@@ -1234,6 +1363,18 @@ export const OrchestrationRpcSchemas = {
   subscribeShell: {
     input: Schema.Struct({}),
     output: OrchestrationShellStreamItem,
+  },
+  interactiveArtifactRegister: {
+    input: InteractiveArtifactRegisterInput,
+    output: InteractiveArtifactRegisterResult,
+  },
+  interactiveArtifactCall: {
+    input: InteractiveArtifactBridgeCallInput,
+    output: InteractiveArtifactBridgeCallResult,
+  },
+  interactiveArtifactProcessStream: {
+    input: InteractiveArtifactProcessStreamInput,
+    output: InteractiveArtifactProcessStreamEvent,
   },
 } as const;
 

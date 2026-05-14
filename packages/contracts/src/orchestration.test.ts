@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
 import {
   DEFAULT_PROVIDER_INTERACTION_MODE,
   DEFAULT_RUNTIME_MODE,
+  InteractiveArtifactManifest,
   ModelSelection,
   OrchestrationCommand,
   OrchestrationEvent,
@@ -50,6 +51,7 @@ const decodeThreadCreatedPayload = Schema.decodeUnknownEffect(ThreadCreatedPaylo
 const decodeOrchestrationCommand = Schema.decodeUnknownEffect(OrchestrationCommand);
 const decodeOrchestrationEvent = Schema.decodeUnknownEffect(OrchestrationEvent);
 const decodeThreadMetaUpdatedPayload = Schema.decodeUnknownEffect(ThreadMetaUpdatedPayload);
+const decodeInteractiveArtifactManifest = Schema.decodeUnknownEffect(InteractiveArtifactManifest);
 
 it.effect("parses turn diff input when fromTurnCount <= toTurnCount", () =>
   Effect.gen(function* () {
@@ -60,6 +62,52 @@ it.effect("parses turn diff input when fromTurnCount <= toTurnCount", () =>
     });
     assert.strictEqual(parsed.fromTurnCount, 1);
     assert.strictEqual(parsed.toTurnCount, 2);
+  }),
+);
+
+it.effect("decodes primitive interactive artifact manifests", () =>
+  Effect.gen(function* () {
+    const parsed = yield* decodeInteractiveArtifactManifest({
+      schemaVersion: 1,
+      title: "File viewer",
+      entrypoint: "index.html",
+      permissions: [
+        {
+          kind: "fs",
+          label: "Read workspace files",
+          scope: { operations: ["list", "readText"], roots: ["$activeRoot"] },
+          approval: "never",
+          limits: { maxReadBytes: 4096 },
+        },
+      ],
+      initialState: { selectedPath: "README.md" },
+    });
+
+    assert.strictEqual(parsed.permissions[0]?.kind, "fs");
+  }),
+);
+
+it.effect("rejects non-primitive interactive artifact permission kinds", () =>
+  Effect.gen(function* () {
+    const result = yield* Effect.exit(
+      decodeInteractiveArtifactManifest({
+        schemaVersion: 1,
+        title: "SQLite helper",
+        entrypoint: "index.html",
+        permissions: [
+          {
+            kind: "sqlite",
+            label: "Query sqlite",
+            scope: {},
+            approval: "never",
+            limits: {},
+          },
+        ],
+        initialState: null,
+      }),
+    );
+
+    assert.strictEqual(result._tag, "Failure");
   }),
 );
 

@@ -1,3 +1,4 @@
+// @effect-diagnostics runEffectInsideEffect:off globalDate:off
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -88,6 +89,10 @@ import {
   type SessionCredentialChange,
 } from "./auth/Services/SessionCredentialService.ts";
 import { respondToAuthError } from "./auth/http.ts";
+import {
+  formatInteractiveArtifactError,
+  getInteractiveArtifactBridgeRuntime,
+} from "./interactiveArtifacts/InteractiveArtifactBridgeRuntime.ts";
 const isOrchestrationDispatchCommandError = Schema.is(OrchestrationDispatchCommandError);
 const isWorkspacePathOutsideRootError = Schema.is(WorkspacePathOutsideRootError);
 
@@ -197,6 +202,42 @@ const makeWsRpcLayer = (currentSessionId: AuthSessionId) =>
       const processResourceMonitor = yield* ProcessResourceMonitor.ProcessResourceMonitor;
       const serverCommandId = (tag: string) =>
         CommandId.make(`server:${tag}:${crypto.randomUUID()}`);
+      const interactiveArtifacts = getInteractiveArtifactBridgeRuntime({
+        stateDir: config.stateDir,
+        fallbackWorkspaceRoot: config.cwd,
+        lookupThreadWorkspace: async (threadId) => {
+          const context = await Effect.runPromise(
+            projectionSnapshotQuery.getThreadCheckpointContext(threadId),
+          );
+          if (Option.isNone(context)) {
+            return null;
+          }
+          return context.value;
+        },
+        emitActivity: async (input) => {
+          const createdAt = new Date().toISOString();
+          await Effect.runPromise(
+            orchestrationEngine.dispatch({
+              type: "thread.activity.append",
+              commandId: serverCommandId("interactive-artifact-activity"),
+              threadId: input.threadId,
+              activity: {
+                id: EventId.make(crypto.randomUUID()),
+                tone: input.tone,
+                kind: input.kind,
+                summary: input.summary,
+                payload: {
+                  artifactId: input.artifactId,
+                  ...input.payload,
+                },
+                turnId: null,
+                createdAt,
+              },
+              createdAt,
+            }),
+          );
+        },
+      });
 
       const loadAuthAccessSnapshot = () =>
         Effect.all({
@@ -831,6 +872,45 @@ const makeWsRpcLayer = (currentSessionId: AuthSessionId) =>
                 liveStream,
               );
             }),
+            { "rpc.aggregate": "orchestration" },
+          ),
+        [ORCHESTRATION_WS_METHODS.interactiveArtifactRegister]: (input) =>
+          observeRpcEffect(
+            ORCHESTRATION_WS_METHODS.interactiveArtifactRegister,
+            Effect.tryPromise({
+              try: () => interactiveArtifacts.register(input),
+              catch: (cause) =>
+                new OrchestrationDispatchCommandError({
+                  message: formatInteractiveArtifactError(cause),
+                  cause,
+                }),
+            }),
+            { "rpc.aggregate": "orchestration" },
+          ),
+        [ORCHESTRATION_WS_METHODS.interactiveArtifactCall]: (input) =>
+          observeRpcEffect(
+            ORCHESTRATION_WS_METHODS.interactiveArtifactCall,
+            Effect.tryPromise({
+              try: async () => ({ result: await interactiveArtifacts.call(input) }),
+              catch: (cause) =>
+                new OrchestrationDispatchCommandError({
+                  message: formatInteractiveArtifactError(cause),
+                  cause,
+                }),
+            }),
+            { "rpc.aggregate": "orchestration" },
+          ),
+        [ORCHESTRATION_WS_METHODS.interactiveArtifactProcessStream]: (input) =>
+          observeRpcStream(
+            ORCHESTRATION_WS_METHODS.interactiveArtifactProcessStream,
+            Stream.fromAsyncIterable(
+              interactiveArtifacts.streamProcess(input),
+              (cause) =>
+                new OrchestrationDispatchCommandError({
+                  message: formatInteractiveArtifactError(cause),
+                  cause,
+                }),
+            ),
             { "rpc.aggregate": "orchestration" },
           ),
         [WS_METHODS.serverGetConfig]: (_input) =>

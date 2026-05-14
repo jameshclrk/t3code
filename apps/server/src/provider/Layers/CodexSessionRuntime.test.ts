@@ -42,7 +42,41 @@ function makeThreadOpenResponse(
 }
 
 describe("buildTurnStartParams", () => {
+  it("teaches default-mode Codex how to emit primitive action apps", () => {
+    assert.match(CODEX_DEFAULT_MODE_DEVELOPER_INSTRUCTIONS, /<t3-action-app title=/);
+    assert.match(CODEX_DEFAULT_MODE_DEVELOPER_INSTRUCTIONS, /window\.t3ActionApp/);
+    assert.match(
+      CODEX_DEFAULT_MODE_DEVELOPER_INSTRUCTIONS,
+      /Produce a `<t3-action-app>` immediately/,
+    );
+    assert.match(CODEX_DEFAULT_MODE_DEVELOPER_INSTRUCTIONS, /Do not ask preliminary questions/);
+    assert.match(CODEX_DEFAULT_MODE_DEVELOPER_INSTRUCTIONS, /Do not start a local Node/);
+    assert.match(CODEX_DEFAULT_MODE_DEVELOPER_INSTRUCTIONS, /async iterable/);
+    assert.match(CODEX_DEFAULT_MODE_DEVELOPER_INSTRUCTIONS, /Never omit `label`/);
+    assert.match(
+      CODEX_DEFAULT_MODE_DEVELOPER_INSTRUCTIONS,
+      /only valid `approval` values are `"never"`, `"per-call"`, and `"once-per-artifact"`/,
+    );
+    assert.match(CODEX_DEFAULT_MODE_DEVELOPER_INSTRUCTIONS, /Never use Codex approval-policy/);
+    assert.doesNotMatch(
+      CODEX_DEFAULT_MODE_DEVELOPER_INSTRUCTIONS,
+      /strongly prefer making reasonable assumptions/,
+    );
+    assert.match(
+      CODEX_DEFAULT_MODE_DEVELOPER_INSTRUCTIONS,
+      /"fs".*"process".*"state".*"artifact"/s,
+    );
+  });
+
   it("includes plan collaboration mode when requested", () => {
+    assert.match(CODEX_PLAN_MODE_DEVELOPER_INSTRUCTIONS, /plan an embedded `<t3-action-app>`/);
+    assert.match(
+      CODEX_PLAN_MODE_DEVELOPER_INSTRUCTIONS,
+      /cannot be safely represented as a UI choice/,
+    );
+    assert.doesNotMatch(CODEX_PLAN_MODE_DEVELOPER_INSTRUCTIONS, /You SHOULD ask many questions/);
+    assert.doesNotMatch(CODEX_PLAN_MODE_DEVELOPER_INSTRUCTIONS, /Bias toward questions/);
+
     const params = Effect.runSync(
       buildTurnStartParams({
         threadId: "provider-thread-1",
